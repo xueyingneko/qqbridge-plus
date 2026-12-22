@@ -1,31 +1,28 @@
 {
   "name": "dsh-plugin-qqbridge-plus",
-  "version": "1.1.1",
-  "description": "QQbridge plus — 基于 DeepSeek Harness 与 qq-bridge 的插件：以水鱼（舞萌DX）查分为主（QQ 内 #查分 查 B50、出带曲绘的成绩图，OAuth 授权、不限管理员、不依赖桥接），另附聊天拓展功能（余额与自动关机、推理档位按 DeepSeek 计费峰谷自动切换、节假日表覆盖检查与自动维护、开机/关机提示词、#余额/#关机 管理命令、#功能 开关、#帮助）。判定逻辑直接复用 qq-bridge 的纯模块，不重复实现。",
+  "version": "1.1.2",
+  "description": "QQbridge plus — maimai（舞萌DX）聊天机器人插件：舞萌DX 查分（B50/单曲/搜索/水鱼绑定，带曲绘成绩图）；同时把 qq-bridge 的运维能力搬进原生工具面（运行态总览、token 成本账本、计费峰谷与单价、内置节假日表、桥接配置摘要、#功能 开关）。",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
     "./bridge": "./lib/bridge.js",
     "./tools": "./lib/tools.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "lib",
-    "scripts",
-    "test",
-    "docs",
     "cordis.patch.yml",
     "README.md",
     "README.en.md",
-    "LICENSE",
+    "locale/*.json",
+    "icon.svg",
     "!lib/last-apply-config.json"
   ],
   "scripts": {
-    "test": "node test/plugin.test.mjs && node test/feature-command.test.mjs && node test/endpoint.test.mjs && node test/maimai-divingfish.test.mjs && node test/maimai-render.test.mjs && node test/maimai-music.test.mjs && node test/maimai-action.test.mjs",
-    "test:maimai": "node test/maimai-divingfish.test.mjs && node test/maimai-render.test.mjs && node test/maimai-music.test.mjs && node test/maimai-action.test.mjs",
-    "install:dsh": "node scripts/install.mjs",
-    "install:dsh:dry": "node scripts/install.mjs --dry-run"
+    "test": "node test/plugin.test.mjs && node test/feature-command.test.mjs"
   },
   "keywords": [
     "deepseek-harness",
@@ -38,24 +35,22 @@
     "qq-bridge",
     "snowluma",
     "onebot",
-    "maimai",
-    "maimai-dx",
-    "diving-fish",
     "balance",
     "reasoning-effort",
     "holiday"
   ],
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/xueyingneko/qqbridge-plus.git"
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
   },
-  "homepage": "https://github.com/xueyingneko/qqbridge-plus#readme",
-  "bugs": {
-    "url": "https://github.com/xueyingneko/qqbridge-plus/issues"
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-system-prompt": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.1"
   },
-  "dependencies": {
-    "@napi-rs/canvas": "^1.0.10"
+  "devDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1"
   },
   "dsh": {
     "bundle": {

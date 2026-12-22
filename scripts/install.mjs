@@ -243,12 +243,15 @@ if (!changes.length) {
 
 // ── 4. 加 profile 层的 cordis.patch.yml entry ────────────────────────────────
 step(4, '加 cordis.patch.yml entry（少了这步工具不会出现）');
+// 只在确认了 qq-bridge 目录时才写 bridgeDir；否则留空，让插件优雅降级为"控制台不可达"
+// 而不是写死一条不存在的机器路径（那正是 dsh.so 运行验证失败的原因之一）。
+const bridgeLine = bridgeLooksOk ? `    bridgeDir: '${bridgeDir.replace(/\\/g, '/')}'` : null;
 const patchEntry = [
   PATCH_MARKER,
   `- id: qqbridge-plus`,
   `  name: '${PKG_NAME}'`,
   `  config:`,
-  `    bridgeDir: '${(opts.bridgeDir || bridgeDir).replace(/\\/g, '/')}'`,
+  ...(bridgeLine ? [bridgeLine] : []),
   `    consoleBase: 'http://127.0.0.1:3100'`,
   `    personaSection: true`,
   `    sectionOrder: 7`,

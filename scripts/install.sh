@@ -7,7 +7,7 @@
 # 用法：
 #   bash scripts/install.sh [--repo <git url>] [--profile desktop|web] [--bridge-dir <path>] [--dry-run]
 # 或直接：
-#   curl -fsSL https://raw.githubusercontent.com/xueyingneko/qqbridge-plus/main/scripts/install.sh | bash
+#   git clone https://github.com/xueyingneko/qqbridge-plus.git && bash qqbridge-plus/scripts/install.sh
 set -euo pipefail
 
 REPO=""

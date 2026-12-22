@@ -1,7 +1,6 @@
 MIT License
 
-Copyright (c) 2026 xueyingneko (this plugin, dsh-plugin-qqbridge-plus)
-Copyright (c) 2026 Derpyu520 and qq-bridge / QSH contributors (qq-bridge, the companion project this plugin depends on)
+Copyright (c) 2026 xueyingneko (dsh-plugin-qqbridge-plus)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -30,7 +29,7 @@ SOFTWARE.
 
 | 组件 | 许可 | 说明 |
 | --- | --- | --- |
-| [qq-bridge](https://github.com/Derpyu520/qq-bridge)（QSH） | MIT | **本插件的配套运行时**。插件直接 `import` 它的纯模块并回调其控制台端点 |
+| [qq-bridge](https://github.com/Derpyu520/qq-bridge)（QSH） | [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/) | **本插件的配套运行时**。插件回调其控制台端点，并 vendor 了它的 `model-prices.js` 副本（`lib/pricing.js`，随上游非商业许可） |
 | [`@deepseek-ai/dsh`](https://github.com/deepseek-ai/deepseek-harness) 及其 `@deepseek-ai/*` 包 | MIT | DeepSeek Harness 本体（插件宿主） |
 | [`@deepseek-ai/schemastery`](https://www.npmjs.com/package/@deepseek-ai/schemastery) | MIT | 配置 schema 校验（仅用于让 DSH 设置页能识别本插件的配置字段） |
 | （间接）`@snowluma/sdk` / `@snowluma/mcp` / SnowLuma 本体 | 见下 | **本仓库不依赖、不包含、不分发它们**；但 qq-bridge 依赖，故一并说明 |
@@ -70,10 +69,9 @@ SnowLuma 采用「源码可见非商业许可」（[LICENSE](https://github.com/
 
 | 目的地 | 什么数据 | 默认 | 怎么关 |
 | --- | --- | --- | --- |
-| **本机 qq-bridge 控制台**（`127.0.0.1:3100`） | 读取运行态（模式、余额、会话列表）；读取运行时段位 | 开 | 不配 `consoleBase` 或关掉对应 features |
+| **本机 qq-bridge 控制台**（`127.0.0.1:3100`） | 读取运行态（模式、token 成本、会话列表） | 开 | 不配 `consoleBase` 或关掉对应 features |
 | **本机 qq-bridge 目录** | 读 `config.json`、`state/console-token`、`state/*.json` | 开 | 关掉对应 features |
 | **本机 DSH web**（`127.0.0.1:19387`，**仅入站**） | 接受桥接转发来的开关命令 | 开 | 不装配插件，或关掉 `features` |
-| **公网 `www.gov.cn`** | 仅在你显式调用 `holidays fetch=true` 时抓取节假日通知 | **关**（需显式触发） | 不调用该 action |
 
 > 两点值得注意：
 > ① 插件会**读取** `config.json`（其中含 `snowluma.accessToken`），但 `config` action 的输出
@@ -83,12 +81,12 @@ SnowLuma 采用「源码可见非商业许可」（[LICENSE](https://github.com/
 
 ### 与 qq-bridge 的版本配套
 
-本插件与 qq-bridge 是**跨仓库硬依赖**关系（直接 import 其纯模块、回调其端点）。
+本插件与 qq-bridge 是**跨仓库硬依赖**关系（vendor 其价目表副本、回调其控制台端点）。
 qq-bridge 启动时会在日志里报出**两边版本**，便于排查不匹配：
 
 ```
 [bridge] 版本：qq-bridge 0.2.0
-[bridge]       插件：dsh-plugin-qqbridge-plus 1.1.1
+[bridge]       插件：dsh-plugin-qqbridge-plus 1.1.2
 ```
 
 本插件的版本以 `package.json` 的 `version` 为唯一来源；qq-bridge 同理。**同一件事不维护两份**。

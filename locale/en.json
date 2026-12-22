@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQbridge plus",
+    "description": "A maimai (maimai DX) chat-bot plugin: maimai DX score lookup (B50 / song / search / water-fish binding, with cover-art result images); also bridges qq-bridge operations into the native tool surface (runtime overview, token cost ledger, billing peak/off-peak with unit prices, a built-in holiday table, a redacted config summary, and #功能 feature toggles)."
+  }
+}

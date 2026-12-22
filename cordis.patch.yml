@@ -7,13 +7,13 @@
 # NOTE: comments are intentionally ASCII-only. Keeping config files free of non-ASCII
 # avoids any re-encoding ambiguity between the editing tools and the loader.
 #
-# config.bridgeDir defaults to the qq-bridge checkout; change it here or in the
-# plugin's own config when moving machines.
+# config.bridgeDir points at the qq-bridge checkout; leave it out (or empty) when there is
+# no bridge — the tool then reports "console unreachable" instead of failing the entry.
+# Set it in this patch or in the plugin's own config when moving machines.
 - insert:
     - id: qqbridge-plus
       name: 'dsh-plugin-qqbridge-plus'
       config:
-        bridgeDir: 'F:/router/qq-bridge'
         consoleBase: 'http://127.0.0.1:3100'
         personaSection: true
         sectionOrder: 7

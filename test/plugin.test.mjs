@@ -1,18 +1,18 @@
 // QQbridge plus 插件的离线/联机回归。
 //
-// 为什么需要一个插件级测试：这个插件的全部价值在于"**与桥接行为一致**"——
-// 判定逻辑必须来自 qq-bridge 的模块，而不是自己重写一份。所以这里重点钉三件事：
+// 这个插件的价值在于"**与桥接行为一致**"——峰谷/价目判定不能用自己另写一份。
+// 新版 qq-bridge 把价目表放在 src/model-prices.js，本插件 vendor 了一份到
+// lib/pricing.js（与桥接解耦、不 import 桥接目录里的模块），这里重点钉三件事：
 //   ① 模块解析层正确（bridgeDir 归一、令牌解析、控制台可达性判定不抛错）；
-//   ② 桥接纯模块能被真实加载，且关键函数签名可用；
+//   ② vendored 价目表（lib/pricing.js）关键函数签名与口径可用；
 //   ③ 工具分发在"桥接在跑"与"桥接没跑"两种情况下都给出**可读结论**而不是异常。
 //
-// 跑法：node scripts/... 或 node test/plugin.test.mjs
+// 跑法：node test/plugin.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  DEFAULT_BRIDGE_DIR,
   looksLikeBridge,
   makeContext,
   readBridgeConfig,
@@ -27,8 +27,16 @@ import {
   unknownFeatureKeys
 } from '../lib/features.js';
 import { Config, DEFAULTS, HAS_SCHEMASTERy } from '../lib/config-schema.js';
+import {
+  beijingParts,
+  isPeakAt,
+  ratesAt,
+  resolvePriceTable,
+  CN_HOLIDAYS_2026
+} from '../lib/pricing.js';
 
-const BRIDGE = 'F:/router/qq-bridge';
+// 桥接目录供集成测试用：默认取这台机器的 qq-bridge，可用环境变量覆盖。
+const BRIDGE = process.env.QQBRIDGE_PLUS_TEST_BRIDGE || 'F:/router/qq-bridge';
 let passed = 0;
 const failures = [];
 async function ok(name, fn) {
@@ -44,9 +52,9 @@ async function ok(name, fn) {
 
 console.log('== QQbridge plus · 模块解析层 ==');
 
-await ok('默认 bridgeDir 是 qq-bridge 根目录', () => {
-  assert.equal(resolveBridgeDir(undefined), path.resolve(DEFAULT_BRIDGE_DIR));
-  assert.equal(resolveBridgeDir(''), path.resolve(DEFAULT_BRIDGE_DIR));
+await ok('默认 bridgeDir 为空（未配置时优雅降级，不再硬编码机器路径）', () => {
+  assert.equal(resolveBridgeDir(undefined), '');
+  assert.equal(resolveBridgeDir(''), '');
 });
 await ok('相对路径被归一成绝对路径', () => {
   const r = resolveBridgeDir('./qq-bridge');
@@ -91,32 +99,44 @@ await ok('makeContext 产出目录/基址/令牌三个字段', () => {
   assert.equal(typeof c.token, 'string');
 });
 
-console.log('\n== 桥接纯模块：必须能真实加载（这是"不重复实现"的保证）==');
+console.log('\n== vendored 价目表（lib/pricing.js = 桥接 model-prices.js 的副本）==');
 
-const wf = await import(new URL(`file:///${BRIDGE}/src/wake-filters.mjs`).href).catch((e) => ({ __error: e }));
-const wb = await import(new URL(`file:///${BRIDGE}/src/whale-balance.js`).href).catch((e) => ({ __error: e }));
-
-await ok('加载 src/wake-filters.mjs', () => {
-  assert.ok(!wf.__error, wf.__error?.message);
+await ok('beijingParts 不依赖本地时区，正确换算北京时间', () => {
+  const p = beijingParts(Date.UTC(2026, 9, 8, 2, 0)); // 02:00 UTC = 10:00 北京
+  assert.equal(p.clock, '10:00');
+  assert.equal(p.weekday, 4, '2026-10-08 是周四');
+  assert.equal(p.date, '2026-10-08');
 });
-await ok('wake-filters 导出插件依赖的全部函数', () => {
-  for (const fn of ['resolveBillingPhase', 'checkHolidayTableCoverage', 'parseHolidayNotice', 'matchWakeKeyword', 'evaluateBalanceAlarm', 'formatDurationCn', 'normalizePeakWindows']) {
-    assert.equal(typeof wf[fn], 'function', `缺 ${fn}`);
-  }
+await ok('isPeakAt：工作日 10:00 判高峰（非节假日）', () => {
+  const at = Date.UTC(2026, 9, 8, 2, 0); // 周四 10:00 北京
+  assert.equal(isPeakAt(at, resolvePriceTable(null)), true);
 });
-await ok('加载 src/whale-balance.js', () => {
-  assert.ok(!wb.__error, wb.__error?.message);
+await ok('isPeakAt：国庆节 10:00 判空闲（法定节假日）', () => {
+  const at = Date.UTC(2026, 9, 1, 2, 0); // 2026-10-01 周四 10:00，国庆
+  assert.equal(isPeakAt(at, resolvePriceTable(null)), false);
 });
-await ok('whale-balance 导出插件依赖的全部函数', () => {
-  for (const fn of ['readBalanceObservation', 'money', 'judge', 'createBalanceWatcher', 'defaultLedgerPaths']) {
-    assert.equal(typeof wb[fn], 'function', `缺 ${fn}`);
-  }
+await ok('isPeakAt：周末 10:00 判空闲（非周一至周五）', () => {
+  const at = Date.UTC(2026, 9, 11, 2, 0); // 2026-10-11 周日 10:00
+  assert.equal(isPeakAt(at, resolvePriceTable(null)), false);
 });
-await ok('复用桥接判定：工作日 10:00 判高峰（口径与桥接一致）', () => {
-  const atBJ = (y, mo, d, h) => Date.UTC(y, mo - 1, d, h - 8, 0);
-  const r = wf.resolveBillingPhase({ now: atBJ(2026, 10, 8, 10), offsetHours: 8, peakWindows: [[9, 12], [14, 18]], holidays: [], adjustedWorkdays: [] });
-  assert.equal(r.peak, true);
-  assert.equal(r.reason, 'window');
+await ok('内置节假日数组含元旦与国庆（日期格式 YYYY-MM-DD）', () => {
+  assert.ok(CN_HOLIDAYS_2026.includes('2026-01-01'), '缺元旦');
+  assert.ok(CN_HOLIDAYS_2026.includes('2026-10-01'), '缺国庆');
+});
+await ok('ratesAt：给出 tier 与高峰倍率单价', () => {
+  const table = resolvePriceTable(null);
+  const peak = ratesAt('deepseek-flash', Date.UTC(2026, 9, 8, 2, 0), table);
+  assert.equal(peak.tier, 'peak');
+  assert.equal(peak.tierLabel, '高峰时段');
+  assert.equal(peak.cacheMiss, 2, 'flash 未命中空闲 1 元 × 高峰倍率 2 = 2 元');
+  const off = ratesAt('deepseek-flash', Date.UTC(2026, 9, 11, 2, 0), table);
+  assert.equal(off.tier, 'off');
+  assert.equal(off.cacheMiss, 1);
+});
+await ok('resolvePriceTable：用户 override 覆盖峰值窗口、保留默认模型价', () => {
+  const table = resolvePriceTable({ peakWindows: [[10, 12]] });
+  assert.deepEqual(table.peakWindows, [[10, 12]]);
+  assert.equal(table.models['deepseek-flash'].off.output, 4, '未覆盖的模型价应保留默认');
 });
 
 console.log('\n== 工具分发：两种环境都必须给出可读结论 ==');
@@ -137,60 +157,60 @@ await ok('status：无论桥接在不在跑，都返回含关键小节的可读�
   const out = await runAction(ctx, 'status', {});
   assert.ok(out.length > 40, '输出太短');
   assert.match(out, /QQbridge plus · 运行态/);
-  assert.match(out, /余额/);
-  assert.match(out, /推理档位/);
+  assert.match(out, /桥接目录/);
+  assert.match(out, /token 成本/);
   assert.match(out, /会话/);
 });
-await ok('balance：读出真实账本（或明确说明读不到）', async () => {
+await ok('balance：读出 token 成本账本（或明确说明读不到）', async () => {
   const out = await runAction(ctx, 'balance', {});
-  if (/读不到余额账本/.test(out)) {
-    assert.match(out, /挂件|候选路径/);
+  if (/token 成本账本/.test(out)) {
+    assert.match(out, /累计成本/);
   } else {
-    assert.match(out, /余额：¥/);
-    assert.match(out, /观测：/);
+    assert.match(out, /控制台不可达|不可用|失败/);
   }
 });
-await ok('schedule：给出当前时段与档位，且 testAt 可试算', async () => {
+await ok('schedule：给出当前时段与价目，且 testAt 可试算（不依赖桥接在跑）', async () => {
   const out = await runAction(ctx, 'schedule', { testAt: [Date.UTC(2026, 9, 8, 2, 0)] });
   assert.match(out, /高峰窗口/);
-  assert.match(out, /现在：/);
+  assert.match(out, /现在（/);
   assert.match(out, /试算：/);
   assert.match(out, /高峰|空闲/);
 });
-await ok('holidays：给出覆盖年份与是否缺失', async () => {
+await ok('holidays：给出内置节假日与今天判定（不依赖桥接在跑）', async () => {
   const out = await runAction(ctx, 'holidays', {});
-  assert.match(out, /已覆盖：/);
-  assert.match(out, /本次检查范围：/);
-  assert.match(out, /覆盖正常|缺 .* 年/);
-});
-await ok('greeting：列出开机/关机配置与目标', async () => {
-  const out = await runAction(ctx, 'greeting', {});
-  assert.match(out, /开机：/);
-  assert.match(out, /关机：/);
-  assert.match(out, /发送目标：/);
-});
-await ok('commands：列出管理命令与管理员', async () => {
-  const out = await runAction(ctx, 'commands', {});
-  assert.match(out, /管理员 ownerQQ/);
-  assert.match(out, /余额查询触发词/);
-  assert.match(out, /关机触发词/);
+  assert.match(out, /内置法定节假日/);
+  assert.match(out, /今天（/);
+  assert.match(out, /2026 年：/);
 });
 await ok('config：摘要不泄漏令牌（脱敏生效）', async () => {
   const out = await runAction(ctx, 'config', {});
   const cfg = readBridgeConfig(BRIDGE);
-  const token = cfg?.snowluma?.accessToken;
-  if (token && token.length > 8) {
-    assert.ok(!out.includes(token), '摘要里出现了未脱敏的 accessToken！');
+  for (const key of ['snowluma.accessToken', 'dsh.authToken']) {
+    const token = key.split('.').reduce((a, k) => (a == null ? a : a[k]), cfg);
+    if (token && token.length > 8) {
+      assert.ok(!out.includes(token), `摘要里出现了未脱敏的 ${key}！`);
+    }
   }
   assert.match(out, /桥接配置摘要/);
 });
 await ok('config+key：可取子段', async () => {
-  const out = await runAction(ctx, 'config', { key: 'role.balanceAlarm' });
-  assert.match(out, /config\.json · role\.balanceAlarm/);
+  const out = await runAction(ctx, 'config', { key: 'dsh' });
+  assert.match(out, /config\.json · dsh/);
 });
 await ok('config+不存在的 key → 明确失败', async () => {
   const out = await runAction(ctx, 'config', { key: 'no.such.key' });
   assert.match(out, /没有 no\.such\.key/);
+});
+await ok('maimai 已接进 qqbridge 工具（ACTIONS 含 maimai）', () => {
+  assert.ok(ACTIONS.includes('maimai'), 'ACTIONS 缺 maimai');
+});
+await ok('maimai status：**不依赖桥接目录**也能给出可读状态', async () => {
+  // 关键回归：maimai 只依赖水鱼，不能被 runAction 的 bridgeDir 门禁误伤。
+  const bad = makeContext({ bridgeDir: os.tmpdir() });
+  const out = await runAction(bad, 'maimai', { sub: 'status' });
+  assert.match(out, /舞萌DX 查分 · 状态/);
+  assert.match(out, /OAuth/);
+  assert.match(out, /可用子操作/);
 });
 
 console.log('\n== 功能开关 ==');
@@ -219,7 +239,7 @@ await ok('"*" 作兜底：默认关，只开指定的', () => {
 await ok('"*" 为 true 时可全开（且逐项覆盖优先于兜底）', () => {
   const f = normalizeFeatures({ '*': true, config: false });
   assert.equal(f.config, false, '逐项应覆盖兜底');
-  assert.equal(f.greeting, true);
+  assert.equal(f.schedule, true);
 });
 await ok('非法值（非布尔）被忽略，不误关功能', () => {
   const f = normalizeFeatures({ balance: 'no', schedule: 0, holidays: null });
@@ -235,21 +255,21 @@ await ok('关闭后调用该 action → 明确告知已关闭（而非静默或�
   const out = await runAction(off, 'balance', {});
   assert.match(out, /已在插件配置里关闭/);
   assert.match(out, /features: \{ balance: true \}/, '应给出开启方式');
-  assert.ok(!/余额：¥/.test(out), '关闭后不该再去取余额数据');
+  assert.ok(!/累计成本/.test(out), '关闭后不该再去取 token 成本数据');
 });
 await ok('关闭 balance 不影响其它 action', async () => {
   const off = { ...makeContext({ bridgeDir: BRIDGE }), features: normalizeFeatures({ balance: false }) };
-  const out = await runAction(off, 'commands', {});
-  assert.ok(!/已在插件配置里关闭/.test(out), 'commands 不该被关掉');
-  assert.match(out, /管理员 ownerQQ/);
+  const out = await runAction(off, 'schedule', {});
+  assert.ok(!/已在插件配置里关闭/.test(out), 'schedule 不该被关掉');
+  assert.match(out, /高峰窗口/);
 });
 await ok('status 在子功能关闭时明确标注，而不是静默留空', async () => {
   const off = { ...makeContext({ bridgeDir: BRIDGE }), features: normalizeFeatures({ balance: false, schedule: false }) };
   const out = await runAction(off, 'status', {});
   assert.match(out, /功能开关：/, 'status 应带开关清单');
   assert.match(out, /⛔balance/);
+  assert.match(out, /⛔schedule/);
   assert.match(out, /⛔ 已关闭（features\.balance=false）/);
-  assert.match(out, /⛔ 已关闭（features\.schedule=false）/);
 });
 await ok('features action 自身不受开关控制（否则关掉就再也查不到）', async () => {
   const allOff = { ...makeContext({ bridgeDir: BRIDGE }), features: normalizeFeatures({ '*': false }) };
@@ -264,8 +284,8 @@ await ok('features action 列出全部功能键', async () => {
 });
 await ok('未挂 features 的 ctx（旧调用方）不会崩，且功能默认可用', async () => {
   const legacy = makeContext({ bridgeDir: BRIDGE }); // 故意不带 features
-  const out = await runAction(legacy, 'commands', {});
-  assert.match(out, /管理员 ownerQQ/);
+  const out = await runAction(legacy, 'config', {});
+  assert.match(out, /桥接配置摘要/);
 });
 
 console.log('\n== 首次运行引导 ==');
@@ -330,7 +350,7 @@ if (!HAS_SCHEMASTERy) {
   await ok('未拿到 schemastery → **优雅降级**：Config=undefined 且 DEFAULTS 仍完整可用', () => {
     assert.equal(Config, undefined, '降级时不该导出 Config（也不该在导入期抛错）');
     // 关键：降级不能连带把默认值弄坏——那会让 apply 里的兜底一起失效
-    assert.equal(DEFAULTS.bridgeDir, 'F:/router/qq-bridge');
+    assert.equal(DEFAULTS.bridgeDir, '');
     assert.equal(DEFAULTS.sectionOrder, 7);
     for (const k of FEATURE_KEYS) assert.equal(DEFAULTS.features[k], true, `${k} 默认应开`);
   });
@@ -369,7 +389,7 @@ await ok('默认值必须走常量、不能靠 schema 求值（带 volatile 的�
   for (const [k, v] of Object.entries(DEFAULTS)) {
     assert.notDeepEqual(v, {}, `${k} 变成了 {} —— 多半是改用 schema 求值了（见 config-schema.js 坑记录）`);
   }
-  assert.equal(DEFAULTS.bridgeDir, 'F:/router/qq-bridge');
+  assert.equal(DEFAULTS.bridgeDir, '');
   assert.equal(DEFAULTS.timeoutMs, 8000);
 });
 await ok('DEFAULTS.features 齐全且全开', () => {
